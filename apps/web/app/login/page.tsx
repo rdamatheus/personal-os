@@ -8,7 +8,7 @@ const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true'
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'recover'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -25,6 +25,17 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true); setError(''); setMessage('');
     try {
+      if (mode === 'recover') {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: absoluteAppUrl('/auth/callback/'),
+        });
+        if (error) {
+          if (error.status === 429) setError('Muitas solicitações. Aguarde antes de tentar novamente.');
+          else if (!error.status || error.status >= 500) setError('Não foi possível solicitar a recuperação. Tente novamente mais tarde.');
+          else setMessage('Se houver uma conta com esse e-mail, você receberá as instruções. Abra o link no mesmo navegador.');
+        } else setMessage('Se houver uma conta com esse e-mail, você receberá as instruções. Abra o link no mesmo navegador e confira a caixa de spam.');
+        return;
+      }
       if (mode === 'signin') {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
@@ -58,24 +69,25 @@ export default function LoginPage() {
     <section style={s.card}>
       <div style={s.brand}><div style={s.mark}>⌁</div><div><b>Personal OS</b><small>Seu sistema operacional pessoal.</small></div></div>
       <p style={s.kicker}>ACESSO SEGURO</p>
-      <h1 style={s.title}>{mode === 'signin' ? 'Entre no seu espaço.' : 'Crie seu espaço pessoal.'}</h1>
+      <h1 style={s.title}>{mode === 'recover' ? 'Recupere sua senha.' : mode === 'signin' ? 'Entre no seu espaço.' : 'Crie seu espaço pessoal.'}</h1>
       <p style={s.subtitle}>Seus dados ficam separados por usuário e protegidos no banco.</p>
 
-      {googleAuthEnabled ? <>
+      {googleAuthEnabled && mode !== 'recover' ? <>
         <button onClick={continueWithGoogle} disabled={loading} style={s.google}>G&nbsp;&nbsp; Continuar com Google</button>
         <div style={s.divider}><span/>ou<span/></div>
       </> : null}
 
       <form onSubmit={submit} style={s.form}>
         <label style={s.label}>E-mail<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} style={s.input} placeholder="voce@exemplo.com" /></label>
-        <label style={s.label}>Senha<input type="password" required minLength={8} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} value={password} onChange={e=>setPassword(e.target.value)} style={s.input} placeholder="Mínimo de 8 caracteres" /></label>
+        {mode !== 'recover' ? <label style={s.label}>Senha<input type="password" required minLength={8} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} value={password} onChange={e=>setPassword(e.target.value)} style={s.input} placeholder="Mínimo de 8 caracteres" /></label> : null}
         {error ? <p style={s.error}>{error}</p> : null}
         {message ? <p style={s.success}>{message}</p> : null}
-        <button disabled={loading} style={s.primary}>{loading ? 'Aguarde…' : mode === 'signin' ? 'Entrar' : 'Criar conta'}</button>
+        <button disabled={loading} style={s.primary}>{loading ? 'Aguarde…' : mode === 'recover' ? 'Enviar link de recuperação' : mode === 'signin' ? 'Entrar' : 'Criar conta'}</button>
       </form>
 
-      <button onClick={()=>{setMode(mode === 'signin' ? 'signup' : 'signin'); setError(''); setMessage('');}} style={s.switchBtn}>
-        {mode === 'signin' ? 'Ainda não tenho conta' : 'Já tenho uma conta'}
+      {mode === 'signin' ? <button type="button" disabled={loading} onClick={()=>{setMode('recover'); setPassword(''); setError(''); setMessage('');}} style={s.switchBtn}>Esqueci minha senha</button> : null}
+      <button type="button" disabled={loading} onClick={()=>{setMode(mode === 'signin' ? 'signup' : 'signin'); setPassword(''); setError(''); setMessage('');}} style={s.switchBtn}>
+        {mode === 'recover' ? 'Voltar ao login' : mode === 'signin' ? 'Ainda não tenho conta' : 'Já tenho uma conta'}
       </button>
       <p style={s.foot}>A estrutura está preparada para múltiplos usuários, mas cada conta começa em um workspace pessoal privado.</p>
     </section>
